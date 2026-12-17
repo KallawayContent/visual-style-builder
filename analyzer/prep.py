@@ -25,14 +25,14 @@ ff("-vf", "scale=540:960:force_original_aspect_ratio=increase,crop=540:960,fps=3
 ff("-vn", "-c:a", "aac", "-b:a", "192k", os.path.join(D, "audio.m4a"), check=False)
 ff("-ar", "16000", "-ac", "1", os.path.join(D, "audio16.wav"), check=False)
 vc = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", SRC],
-                    capture_output=True, text=True).stdout.strip()
+                    capture_output=True, text=True).stdout.strip().rstrip(",")
 if vc in ("h264", "hevc"):
     if ff("-c", "copy", "-an", os.path.join(D, "src_cut.mp4"), check=False):
         import shutil; shutil.copy(SRC, os.path.join(D, "src_cut.mp4"))
 else:
     ff("-an", "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-pix_fmt", "yuv420p", os.path.join(D, "src_cut.mp4"))
 N = int(subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames",
-                        "-of", "csv=p=0", os.path.join(D, "w.mp4")], capture_output=True, text=True).stdout.strip() or 0)
+                        "-of", "csv=p=0", os.path.join(D, "w.mp4")], capture_output=True, text=True).stdout.strip().rstrip(",") or 0)
 times = [(i + 0.5) / 30 for i in range(0, N, 2)]
 open(os.path.join(D, "times.txt"), "w").write("\n".join(str(t) for t in times) + "\n")
 print(f"frames {N}", flush=True)
