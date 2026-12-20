@@ -28,7 +28,7 @@ jobs:
           - { id: win-x64-powershell, name: "Windows x64 - PowerShell", os: windows-latest, shell: pwsh }
           - { id: win-x64-cmd, name: "Windows x64 - Command Prompt", os: windows-latest, shell: cmd }
           - { id: win-x64-gitbash, name: "Windows x64 - Git Bash", os: windows-latest, shell: bash }
-          - { id: win-x64-bare, name: "Windows x64 - no Python, Node or FFmpeg on PATH + a folder named José", os: windows-latest, shell: pwsh, bare: true }
+          - { id: win-x64-bare, name: "Windows x64 - no Python, Node or FFmpeg on PATH + a user folder named José", os: windows-latest, shell: pwsh, bare: true }
           - { id: win-arm64, name: "Windows 11 ARM64 - PowerShell", os: windows-11-arm, shell: pwsh }
     defaults:
       run:
@@ -39,10 +39,12 @@ jobs:
       NO_BROWSER: "1"
       VSB_DIR: ${{ matrix.bare && 'C:\Users\runneradmin\José Test\visual-style-builder' || '' }}
     steps:
-      - name: Strip the PATH to a fresh Windows (no Python, Node.js, FFmpeg or Git)
+      - name: Strip the PATH to a fresh Windows (no Python, Node.js, FFmpeg or Git) + a user folder named José
         if: ${{ matrix.bare }}
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path "C:\Users\runneradmin\José Test" | Out-Null
+          "USERPROFILE=C:\Users\runneradmin\José Test" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "PATH=C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Install with the README line

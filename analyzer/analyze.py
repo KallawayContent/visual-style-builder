@@ -10,6 +10,7 @@ import json, os, subprocess, sys
 import cv2
 import numpy as np
 from PIL import Image
+import unicode_io  # noqa: F401  (OpenCV file paths with letters such as é on Windows)
 
 SM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repository folder (works wherever it is unzipped)
 ID = sys.argv[1]

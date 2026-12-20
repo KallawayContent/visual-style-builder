@@ -1,6 +1,7 @@
 """repalette.py ID: recompute accent_palette from the shot key frames (no full re-run)."""
 import json, sys, glob, os
 import cv2, numpy as np
+import unicode_io  # noqa: F401  (OpenCV file paths with letters such as é on Windows)
 from PIL import Image
 SM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repository folder (works wherever it is unzipped)
 D = f"{SM}/data/{sys.argv[1]}"

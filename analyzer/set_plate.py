@@ -3,6 +3,7 @@ gives the room without the person. Writes data/ID/set_clean.jpg (the A-roll area
 set-light colour sits (normalised x, y inside that area)."""
 import json, sys, glob, os
 import cv2, numpy as np
+import unicode_io  # noqa: F401  (OpenCV file paths with letters such as é on Windows)
 SM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repository folder (works wherever it is unzipped)
 D = f"{SM}/data/{sys.argv[1]}"
 a = json.load(open(f"{D}/analysis.json"))

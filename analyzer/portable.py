@@ -85,7 +85,8 @@ def _yunet():
         os.makedirs(MODELS, exist_ok=True)
         import urllib.request
         urllib.request.urlretrieve(YUNET_URL, YUNET)
-    return cv2.FaceDetectorYN.create(YUNET, "", (320, 320), 0.6, 0.3, 50)
+    import numpy as np, unicode_io   # the model as bytes: OpenCV cannot open a file path with letters such as é on Windows
+    return cv2.FaceDetectorYN.create("onnx", unicode_io.read_bytes(YUNET), np.empty(0, np.uint8), (320, 320), 0.6, 0.3, 50)
 
 
 def visiontags(paths):
@@ -121,7 +122,7 @@ def rects(paths):
     """Upright rectangles: Canny edges on the grey picture AND on three color channels (a card often differs from the room in color
     more than in brightness), 5 edge thresholds; a contour counts when it is upright (within 6 degrees) and fills >= 70 % of its box.
     boxes too: analyze.py's card filters (found again, arrives at once, not like the room) remove them."""
-    import cv2, numpy as np
+    import cv2, numpy as np, unicode_io  # noqa: F401  (cv2.imread with letters such as é on Windows)
     k3 = np.ones((3, 3), np.uint8)
     for p in paths:
         img = cv2.imread(p)
