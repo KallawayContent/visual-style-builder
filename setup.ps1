@@ -30,10 +30,16 @@ function Get-File($url, $out) {
   }
   try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $out -ErrorAction Stop; return $true } catch { return $false }
 }
+# a small text file (a checksum list), through a file on disk: Windows PowerShell 5.1 returns some downloads as bytes, not text
 function Get-Text($url) {
-  try { return (Invoke-WebRequest -UseBasicParsing -Uri $url -ErrorAction Stop).Content } catch { return $null }
+  $f = Join-Path $T ("txt-" + [guid]::NewGuid().ToString("N"))
+  try { if (Get-File $url $f) { return [IO.File]::ReadAllText($f) } else { return $null } } finally { Remove-Item -Force $f -ErrorAction SilentlyContinue }
 }
-function Sha-Ok($file, $sha) { return ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -eq $sha.Trim().ToUpper()) }
+function Sha-Ok($file, $sha) {
+  $have = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
+  if ($have -eq "$sha".Trim().ToUpper()) { return $true }
+  Write-Host "    checksum of $(Split-Path -Leaf $file): $have, expected $sha" -ForegroundColor Yellow; return $false
+}
 function Expand-Zip($zip, $dest) {
   New-Item -ItemType Directory -Force -Path $dest | Out-Null
   if (Test-Path -LiteralPath $Tar) { & $Tar -xf $zip -C $dest; if ($LASTEXITCODE -eq 0) { return $true } }
@@ -63,8 +69,7 @@ if (-not (Test-Path -LiteralPath $Uv)) {
   $Zip = Join-Path $T $UvName
   if (-not (Get-File $UvUrl $Zip)) { Fail "uv did not download. Check the internet connection and run setup.cmd again." }
   $Sum = Get-Text "$UvUrl.sha256"
-  if ($Sum -is [byte[]]) { $Sum = [Text.Encoding]::ASCII.GetString($Sum) }
-  if ($Sum -and -not (Sha-Ok $Zip ($Sum -split "\s+")[0])) { Remove-Item -Force $Zip; Fail "The uv download is damaged (wrong checksum). Run setup.cmd again." }
+  if ($Sum -and -not (Sha-Ok $Zip ($Sum.Trim() -split "\s+")[0])) { Remove-Item -Force $Zip; Fail "The uv download is damaged (wrong checksum). Run setup.cmd again." }
   $Tmp = Join-Path $T "uv-tmp"
   if (-not (Expand-Zip $Zip $Tmp)) { Fail "The uv download did not unpack. Run setup.cmd again." }
   Get-ChildItem -LiteralPath $Tmp -Recurse -Filter "uv*.exe" | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $Bin -Force }
@@ -104,7 +109,6 @@ $NodeExe = Join-Path $NodeDir "node.exe"
 if (-not (Test-Path -LiteralPath $NodeExe)) {
   $NA = if ($IsArm) { "win-arm64" } else { "win-x64" }
   $Sums = Get-Text "https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt"
-  if ($Sums -is [byte[]]) { $Sums = [Text.Encoding]::ASCII.GetString($Sums) }
   if (-not $Sums) { Fail "nodejs.org did not answer. Check the internet connection and run setup.cmd again." }
   $Line = ($Sums -split "`n" | Where-Object { $_ -match " node-v[\d.]+-$NA\.zip$" } | Select-Object -First 1)
   if (-not $Line) { Fail "No Node.js download for $NA was found. Run setup.cmd again later." }
@@ -129,7 +133,6 @@ if (-not ((Test-Path -LiteralPath $FF) -and (Test-Path -LiteralPath (Join-Path $
   $Zip = Join-Path $T $FName
   if (-not (Get-File "$Base/$FName" $Zip)) { Fail "FFmpeg did not download. Check the internet connection and run setup.cmd again." }
   $Sums = Get-Text "$Base/checksums.sha256"
-  if ($Sums -is [byte[]]) { $Sums = [Text.Encoding]::ASCII.GetString($Sums) }
   $FLine = if ($Sums) { $Sums -split "`n" | Where-Object { $_ -match [regex]::Escape($FName) } | Select-Object -First 1 } else { $null }
   if ($FLine -and -not (Sha-Ok $Zip ($FLine.Trim() -split "\s+")[0])) { Remove-Item -Force $Zip; Fail "The FFmpeg download is damaged (or it changed during the download). Run setup.cmd again." }
   $Tmp = Join-Path $T "ffmpeg-tmp"
