@@ -1,0 +1,110 @@
+# The install test: on every common computer, install the Visual Style Builder EXACTLY as a user does (the one line of the README,
+# pinned to the commit under test), start it, and run one real analysis of tests/test-clip.mp4 through the local API
+# (POST /api/analyze -> "done <id>"). tests/ci_check.py checks the result files. Logs, results and a page screenshot are uploaded.
+# Run it by hand:  gh workflow run install-test.yml -R <owner>/visual-style-builder   then   gh run watch -R <owner>/visual-style-builder
+name: Install test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: win-x64-powershell, name: "Windows x64 - PowerShell", os: windows-latest, shell: pwsh }
+          - { id: win-x64-cmd, name: "Windows x64 - Command Prompt", os: windows-latest, shell: cmd }
+          - { id: win-x64-gitbash, name: "Windows x64 - Git Bash", os: windows-latest, shell: bash }
+          - { id: win-x64-bare, name: "Windows x64 - no Python, Node or FFmpeg on PATH + a folder named José", os: windows-latest, shell: pwsh, bare: true }
+          - { id: win-arm64, name: "Windows 11 ARM64 - PowerShell", os: windows-11-arm, shell: pwsh }
+    env:
+      VSB_REF: ${{ github.sha }}
+      NO_START: "1"
+      NO_BROWSER: "1"
+      VSB_DIR: ${{ matrix.bare && 'C:\Users\runneradmin\José Test\visual-style-builder' || '' }}
+    steps:
+      - name: Strip the PATH to a fresh Windows (no Python, Node.js, FFmpeg or Git)
+        if: ${{ matrix.bare }}
+        shell: pwsh
+        run: |
+          "PATH=C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Install with the README line
+        shell: ${{ matrix.shell }}
+        run: powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.ps1 | iex"
+
+      - name: Start the site + one real analysis
+        shell: pwsh
+        run: |
+          $dir = if ($env:VSB_DIR) { $env:VSB_DIR } else { Join-Path $HOME "visual-style-builder" }
+          $out = Join-Path $env:RUNNER_TEMP "ci-artifacts"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          if (-not (Test-Path "$dir\.venv\Scripts\python.exe") -or -not (Test-Path "$dir\app\node_modules")) { throw "The install did not finish (see the step above)." }
+          Get-Command python, node, ffmpeg -ErrorAction SilentlyContinue | Format-Table Name, Source | Out-String | Write-Host
+          # the way AGENT_SETUP.md starts it in the background
+          Start-Process -FilePath "$dir\start.cmd" -NoNewWindow -RedirectStandardOutput "$out\server.log" -RedirectStandardError "$out\server-err.log"
+          & "$dir\.venv\Scripts\python.exe" "$dir\tests\ci_check.py" --out $out
+          if ($LASTEXITCODE) { Get-Content "$out\server.log", "$out\server-err.log" -ErrorAction SilentlyContinue | Write-Host; exit 1 }
+          # a second start must find the running site and stop at once
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\start.ps1"
+          if ($LASTEXITCODE) { throw "The second start did not find the running site." }
+
+      - name: Upload logs, results and the screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.id }}
+          path: ${{ runner.temp }}/ci-artifacts
+          if-no-files-found: warn
+
+  mac-linux:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: mac-arm64, name: "macOS Apple Silicon", os: macos-latest }
+          - { id: mac-intel, name: "macOS Intel", os: macos-15-intel }
+          - { id: linux-x64, name: "Ubuntu x64", os: ubuntu-latest }
+          - { id: linux-arm64, name: "Ubuntu arm64", os: ubuntu-24.04-arm }
+    env:
+      VSB_REF: ${{ github.sha }}
+      NO_START: "1"
+      NO_BROWSER: "1"
+    steps:
+      - name: Install with the README line
+        shell: bash
+        run: curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh | sh
+
+      - name: Start the site + one real analysis
+        shell: bash
+        run: |
+          dir="$HOME/visual-style-builder"; out="$RUNNER_TEMP/ci-artifacts"; mkdir -p "$out"
+          test -x "$dir/.venv/bin/python" && test -d "$dir/app/node_modules" || { echo "The install did not finish (see the step above)."; exit 1; }
+          nohup sh "$dir/start.sh" > "$out/server.log" 2>&1 &
+          if ! "$dir/.venv/bin/python" "$dir/tests/ci_check.py" --out "$out"; then cat "$out/server.log"; exit 1; fi
+          # a second start must find the running site and stop at once
+          sh "$dir/start.sh"
+
+      - name: Upload logs, results and the screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.id }}
+          path: ${{ runner.temp }}/ci-artifacts
+          if-no-files-found: warn

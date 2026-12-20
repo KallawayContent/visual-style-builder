@@ -1,4 +1,4 @@
-# Windows / Linux (portable mode): the free replacements of the Apple tools (analyzer/portable.py)
+# Windows / Linux (portable mode; setup-linux.sh installs PyTorch from its CPU index first): the free replacements of the Apple tools (analyzer/portable.py)
 -r requirements.txt
 torch
 torchvision

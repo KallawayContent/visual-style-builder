@@ -14,8 +14,10 @@ const SM = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ENV: Record<string, string> = {};
 try { fs.readFileSync(path.join(SM, ".env"), "utf8").split(/\r?\n/).forEach((l) => { const m = l.match(/^(\w+)="?([^"]*)"?$/); if (m) ENV[m[1]] = m[2]; }); } catch {}
 // .tools/bin = the programs setup.sh downloads on a Mac with no Homebrew (ffmpeg, ffprobe, node): first on the PATH of every child
-const TOOLS = [path.join(SM, ".tools", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
-if (process.platform !== "win32") process.env.PATH = [...TOOLS, process.env.PATH || ""].join(path.delimiter);
+// (Windows: .tools\bin = uv, ffmpeg, ffprobe and .tools\node = node, from setup.ps1; Linux: the same from setup-linux.sh)
+const TOOLS = process.platform === "win32" ? [path.join(SM, ".tools", "bin"), path.join(SM, ".tools", "node")]
+  : [path.join(SM, ".tools", "bin"), path.join(SM, ".tools", "node", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
+process.env.PATH = [...TOOLS, process.env.PATH || ""].join(path.delimiter);
 const PY = process.env.SM_PY || ENV.SM_PY || (process.platform === "win32" ? path.join(SM, ".venv", "Scripts", "python.exe") : path.join(SM, ".venv", "bin", "python"));
 // PORTABLE = not a Mac (Windows, Linux), or SM_PORTABLE=1 (the Windows path tested on a Mac): analyzer/prep.py + analyzer/portable.py
 // (EasyOCR, OpenCV, Robust Video Matting, faster-whisper) instead of prep.sh and the Apple Vision tools
@@ -23,6 +25,14 @@ const PORTABLE = process.platform !== "darwin" || (process.env.SM_PORTABLE || EN
 const CHILD_ENV = { ...process.env, ...(ENV.SM_WHISPER ? { SM_WHISPER: ENV.SM_WHISPER } : {}), ...(PORTABLE ? { SM_PORTABLE: "1" } : {}), PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" };
 const HAS_YTDLP = process.platform !== "win32" && spawnSync("yt-dlp", ["--version"]).status === 0;
 const RVM = process.env.SM_RVM || ENV.SM_RVM || PY;
+// YouTube needs a JavaScript runtime for yt-dlp: the Node.js that runs this server (yt-dlp 2025.11 or newer knows --js-runtimes)
+let JS_ARGS: string[] | null = null;
+function jsArgs(bin: boolean): string[] {
+  if (JS_ARGS) return JS_ARGS;
+  const r = bin ? spawnSync("yt-dlp", ["--help"]) : spawnSync(PY, ["-m", "yt_dlp", "--help"], { env: CHILD_ENV });
+  JS_ARGS = String(r.stdout || "").includes("--js-runtimes") ? ["--js-runtimes", `node:${process.execPath}`] : [];
+  return JS_ARGS;
+}
 
 // POST /api/analyze  (body = the video file, header x-filename)
 // Streams plain-text progress lines; the first is "job <id>", the last "done <id>". Every line also goes to data/ID/job.log,
@@ -100,7 +110,8 @@ function analyzeApi() {
             if (!fs.existsSync(path.join(SM, "data", cid, "style.json"))) {
               const p = spawn(PY, [path.join(SM, "analyzer", "style_deep.py"), cid], { env: CHILD_ENV });
               p.stdout.on("data", (d: Buffer) => d.toString().split("\n").filter(Boolean).forEach(say));
-              p.on("close", () => { say(`done ${cid}`); res.end(); });
+              p.on("error", (e) => { say(`error style ${e.message}`); res.end(); });
+              p.on("close", () => { if (!res.writableEnded) { say(`done ${cid}`); res.end(); } });
               return;
             }
             say(`done ${cid}`); return res.end();
@@ -122,6 +133,7 @@ function analyzeApi() {
             const p = spawn(cmd, args, { env: CHILD_ENV });
             const pipe = (d: Buffer) => d.toString().split("\n").filter(Boolean).forEach(say);
             p.stdout.on("data", pipe); p.stderr.on("data", pipe);
+            p.on("error", (e) => { say(`could not start ${path.basename(cmd)}: ${e.message} (run the setup again)`); ok(1); });
             p.on("close", (code) => ok(code ?? 1));
           });
           (async () => {
@@ -245,7 +257,7 @@ function fetchApi() {
           const out = path.join(dir(), `${Date.now()}`);
           const args = ["--no-playlist", "--no-warnings", "--max-filesize", "400M",
             "-f", "bv*[vcodec^=avc1][height<=1920]+ba[ext=m4a]/b[vcodec^=avc1]/bv*[ext=mp4][height<=1920]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b", "--merge-output-format", "mp4",
-            "-o", out + ".%(ext)s", "--print", "after_move:%(filepath)s\t%(channel|uploader_id|uploader|)s\t%(title|id)s", url];
+            "-o", out + ".%(ext)s", "--print", "after_move:%(filepath)s\t%(channel|uploader_id|uploader|)s\t%(title|id)s", ...jsArgs(!PORTABLE && HAS_YTDLP), url];
           // a yt-dlp program on the PATH (Homebrew) if there is one, else the yt-dlp of the Python environment (pip; setup installs it)
           const p = !PORTABLE && HAS_YTDLP ? spawn("yt-dlp", args, { env: CHILD_ENV }) : spawn(PY, ["-m", "yt_dlp", ...args], { env: CHILD_ENV });
           let so = "", se = "";

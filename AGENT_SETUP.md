@@ -8,10 +8,11 @@ problem on this computer, and tell the user what you changed.
 
 A chat app (a chat window with no terminal) cannot install this. Do not explain git, Homebrew or
 developer tools. Give the user exactly ONE line and tell them where to paste it:
-- **Mac**: open the Terminal app (Cmd+Space, type Terminal, press Return), paste this line, press Return:
-  `curl -fsSL https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.sh | zsh`
-- **Windows**: open PowerShell (Start menu, type PowerShell, press Enter), paste this line, press Enter:
-  `irm https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.ps1 | iex`
+- **Mac or Linux**: open the Terminal app (Cmd+Space, type Terminal, press Return), paste this line, press Return:
+  `curl -fsSL https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.sh | sh`
+- **Windows**: open PowerShell (Start menu, type PowerShell, press Enter), paste this line, press Enter (it also works in
+  Command Prompt and Git Bash):
+  `powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.ps1 | iex"`
 
 It takes 5-15 minutes and opens the site in the browser by itself. Or tell the user to use the Codex app (or another agent
 that can run commands on their computer) and paste the same request there.
@@ -21,11 +22,10 @@ that can run commands on their computer) and paste the same request there.
 Check the operating system first, then follow ONE section below:
 - **macOS** -> section A.
 - **Windows 10 / 11** -> section B (the portable version, `setup.ps1`).
-- **Linux** -> section B's steps by hand: `python3 -m venv .venv`, `.venv/bin/pip install -r requirements-portable.txt`,
-  `.venv/bin/python analyzer/portable.py warmup`, `cd app && npm ci`, `ln -s ../../data app/public/data`, then
-  `cd app && npx vite --port 5190 --host 127.0.0.1`. Needs ffmpeg and Node 18+ from the package manager.
+- **Linux** (x86_64 or arm64) -> section C.
 
-Free disk space needed: about 4 GB.
+Free disk space needed: about 5 GB. No admin rights are needed on any system: every installer brings its own Python 3.12
+(with uv), Node.js and FFmpeg into `.tools/` inside the install folder and never uses or changes the computer's own copies.
 
 **Do not use `git clone` on a Mac**, and do not run `python3`, `git`, `brew` or `xcode-select` there. On a Mac with no
 developer tools, `git` and `python3` open Apple's "install command line tools" window and stop. The installers below need
@@ -33,7 +33,7 @@ none of them: they download the code with `curl` and bring their own Python, Nod
 
 ## A. macOS (12 or newer)
 
-1. Install: `curl -fsSL https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.sh | NO_START=1 zsh`
+1. Install: `curl -fsSL https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.sh | NO_START=1 sh`
    It downloads the code into `~/visual-style-builder` and runs `setup.sh` there (7 numbered steps, 5-15 minutes the first
    time; PyTorch is about 1 GB). It needs no password and no user action. It needs internet access (allow network access if
    your sandbox asks). If you are already inside a copy of this repository, run `./setup.sh` instead. Both are safe to run again.
@@ -43,24 +43,37 @@ none of them: they download the code with `curl` and bring their own Python, Nod
    (http://127.0.0.1:5190) and opens the browser. The site runs only while that window is open. Tell the user: next time,
    double-click "Start Visual Style Builder" on the Desktop. (Or run `./start.sh` in a terminal that stays open.)
 
-## B. Windows 10 / 11
+## B. Windows 10 / 11 (x64 or ARM64)
 
-1. Install: `$env:NO_START=1; irm https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.ps1 | iex`
-   in PowerShell (no git needed; the code goes into `%USERPROFILE%\visual-style-builder`). Inside a copy of the repository:
-   `powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1` (the user can also double-click `setup.cmd`). 7 numbered steps, 10-20 minutes the first time (about 2 GB of Python libraries + the models).
-   It installs Python 3.12, Node.js LTS and FFmpeg with winget when they are missing.
-   - **winget missing**: the user installs "App Installer" from the Microsoft Store.
-   - **"... is still not found" after an install**: a new PATH needs a new window. Open a new terminal and run the setup again.
-   - **A pip error** for one library: read it; usually `py -3.12` is needed (not 3.13+), or the Microsoft C++ runtime
-     (`winget install Microsoft.VCRedist.2015+.x64`). Then run the setup again.
+1. Install, in PowerShell (no git, no Python, no winget and no admin rights needed; the code goes into
+   `%USERPROFILE%\visual-style-builder`):
+   `$env:NO_START=1; powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.ps1 | iex"`
+   Inside a copy of the repository: `powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1` (the user can also
+   double-click `setup.cmd`). 7 numbered steps, 10-20 minutes the first time (about 2 GB of Python libraries + the models).
+   It downloads uv, Python 3.12, Node.js and FFmpeg into `.tools\` (on Windows on ARM, Python runs as x64 under emulation).
+   - **"DLL load failed"** when a library loads: the Microsoft Visual C++ runtime is missing. The user installs
+     https://aka.ms/vs/17/release/vc_redist.x64.exe (it needs the computer's password), then runs the setup again.
+   - **"Only N GB free"**: about 5 GB are needed.
+   - **A download error**: check the internet connection (a company proxy can block github.com) and run the setup again.
 2. NVIDIA graphics card (optional, 3-5x faster): after the setup, ask the user, then
-   `.venv\Scripts\python.exe -m pip install --force-reinstall torch torchvision --index-url https://download.pytorch.org/whl/cu124`.
-3. Start: `powershell -NoProfile -ExecutionPolicy Bypass -File start.ps1` (or double-click `start.cmd`). It serves
-   http://127.0.0.1:5190 and opens the browser. Keep it running. Port taken: set `$env:PORT=5191` first.
+   `.tools\bin\uv.exe pip install --python .venv\Scripts\python.exe --reinstall torch torchvision --index-url https://download.pytorch.org/whl/cu124`.
+3. Start it IN THE BACKGROUND, in its own window, so it keeps running after your command ends (a plain `npx vite` in your
+   own shell is stopped by most agents after about 2 minutes):
+   `Start-Process -FilePath "$HOME\visual-style-builder\start.cmd"`
+   It serves http://127.0.0.1:5190 and opens the browser. Tell the user to keep that window open. Next time the user
+   double-clicks `start.cmd`. A port that another program uses: the start script takes the next free port and prints it.
 
 How the Windows version differs (do not try to "fix" these, they are by design): `analyzer/prep.py` + `analyzer/portable.py`
 replace `prep.sh` and the Swift tools (`*.swift` are Mac-only and are not built on Windows); the server picks them by itself
 (`process.platform`). The on-screen text is read 5 times a second (10 on a Mac). B-roll kinds are named from flatness + faces.
+
+## C. Linux (x86_64 or arm64, glibc: Ubuntu, Debian, Fedora ...)
+
+1. Install: `curl -fsSL https://raw.githubusercontent.com/KallawayContent/visual-style-builder/main/install.sh | NO_START=1 sh`
+   It needs only `curl`, `tar` and `xz` (no root, no python3-venv, no system Node.js or FFmpeg). Inside a copy of the
+   repository: `./setup-linux.sh`. PyTorch comes from its CPU index (no 3 GB of NVIDIA libraries).
+2. Start it in the background: `nohup ~/visual-style-builder/start.sh > ~/visual-style-builder/server.log 2>&1 &`
+   (http://127.0.0.1:5190; it opens the browser when there is a desktop).
 
 ## Analyze videos from code (for an agent doing a bigger task)
 
@@ -95,7 +108,7 @@ Tell the user to test it:
 
 | What happens | What to do |
 |---|---|
-| "The link did not download" | Mac: `.venv/bin/python -m pip install -U yt-dlp` (or `.tools/bin/uv pip install --python .venv/bin/python -U yt-dlp`). Windows: `.venv\Scripts\python.exe -m pip install -U yt-dlp`. Private videos and some rate limits cannot be downloaded: download the file and drop it instead. |
+| "The link did not download" | The start scripts update yt-dlp once a day. By hand: Mac / Linux `.tools/bin/uv pip install --python .venv/bin/python -U "yt-dlp[default]"`, Windows `.tools\bin\uv.exe pip install --python .venv\Scripts\python.exe -U "yt-dlp[default]"`. Private videos and some rate limits cannot be downloaded: download the file and drop it instead. |
 | "Wait N s before the next link" | Normal: links download one at a time, 8 s apart, so the sites do not block them. |
 | The progress stops with "error prep" | Read `data/<id>/job.log` for the error. Mac: run `./setup.sh` again. Windows: run `.venv\Scripts\python.exe analyzer\prep.py <video> test` to see the full error. |
 | CERTIFICATE_VERIFY_FAILED on a download | `pip install -U certifi` in the .venv (the analyzer uses certifi's certificates). |

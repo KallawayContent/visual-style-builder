@@ -1,7 +1,7 @@
-# Mac (setup.sh installs these with uv; PyTorch is added unless LITE=1)
+# Mac (setup.sh installs these with uv; PyTorch is added unless LITE=1). yt-dlp[default] brings yt-dlp-ejs (YouTube needs it).
 numpy>=1.26
 opencv-python-headless>=4.9
 pillow>=10
 certifi
-yt-dlp
+yt-dlp[default]
 faster-whisper

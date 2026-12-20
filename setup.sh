@@ -21,7 +21,7 @@ fail() { print -P "\n%F{red}SETUP STOPPED:%f $1\n"; exit 1; }
 sha_ok() { [[ "$(shasum -a 256 "$1" | cut -d' ' -f1)" == "$2" ]]; }
 
 step "1/7 This computer"
-[[ "$(uname)" == Darwin ]] || fail "This script is for macOS. On Windows run setup.cmd; on Linux see AGENT_SETUP.md."
+[[ "$(uname)" == Darwin ]] || fail "This script is for macOS. On Windows run setup.cmd; on Linux run ./setup-linux.sh."
 V=$(sw_vers -productVersion); [[ ${V%%.*} -ge 12 ]] || fail "macOS $V is too old: macOS 12 (Monterey) or newer is needed."
 if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]]; then ARCH=arm64; else ARCH=x86_64; fi
 if [[ $ARCH == x86_64 && -z "${LITE:-}" ]]; then LITE=1; warn "an Intel Mac: the lite version (PyTorch has no current builds for Intel Macs)"; fi
