@@ -24,8 +24,10 @@
     Write-Host "The download did not work: $($_.Exception.Message). Check the internet connection and paste the line again." -ForegroundColor Red
     return
   } finally { Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue }
+  # Start-Process, not "& powershell": the child writes straight to this window. With "&", Windows PowerShell 5.1 turns every
+  # line a program writes to stderr into an error when the output is captured (an AI agent, a CI log) and the install stops.
   $PS = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-  & $PS -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Dir "setup.ps1")
-  if ($LASTEXITCODE) { Write-Host "The setup stopped (see the message above). Fix it, then paste the line again." -ForegroundColor Red; return }
-  if (-not $env:NO_START) { & $PS -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Dir "start.ps1") }
+  $Setup = Start-Process -FilePath $PS -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Dir 'setup.ps1')`"" -NoNewWindow -Wait -PassThru
+  if ($Setup.ExitCode) { Write-Host "The setup stopped (see the message above). Fix it, then paste the line again." -ForegroundColor Red; return }
+  if (-not $env:NO_START) { Start-Process -FilePath $PS -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Dir 'start.ps1')`"" -NoNewWindow -Wait }
 }

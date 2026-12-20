@@ -25,7 +25,7 @@ $Curl = Join-Path $env:SystemRoot "System32\curl.exe"
 $Tar  = Join-Path $env:SystemRoot "System32\tar.exe"
 function Get-File($url, $out) {
   if (Test-Path -LiteralPath $Curl) {
-    & $Curl -fL --retry 3 --retry-delay 2 --progress-bar -o $out $url
+    & $Curl -fsSL --retry 3 --retry-delay 2 -o $out $url
     if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $out)) { return $true }
   }
   try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $out -ErrorAction Stop; return $true } catch { return $false }
