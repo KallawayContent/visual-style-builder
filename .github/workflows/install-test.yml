@@ -30,6 +30,9 @@ jobs:
           - { id: win-x64-gitbash, name: "Windows x64 - Git Bash", os: windows-latest, shell: bash }
           - { id: win-x64-bare, name: "Windows x64 - no Python, Node or FFmpeg on PATH + a folder named José", os: windows-latest, shell: pwsh, bare: true }
           - { id: win-arm64, name: "Windows 11 ARM64 - PowerShell", os: windows-11-arm, shell: pwsh }
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}   # the install step runs in this shell; the other steps name their own
     env:
       VSB_REF: ${{ github.sha }}
       NO_START: "1"
@@ -43,7 +46,6 @@ jobs:
           "PATH=C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Install with the README line
-        shell: ${{ matrix.shell }}
         run: powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.ps1 | iex"
 
       - name: Start the site + one real analysis
